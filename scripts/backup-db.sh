@@ -17,6 +17,10 @@ if [[ "$env" == recette ]]; then
   recette_operation_lock
   source "$SCRIPT_DIR/_recette-documents.sh"
   recette_documents_setup
+  if [[ -n "$DOCUMENT_VOLUME" ]] && ! $sync_hold; then
+    timeout="$(env_value recette WAVY_INSTALL_WAIT_SECONDS 600)"
+    [[ "$timeout" =~ ^[1-9][0-9]*$ && "$timeout" -ge 180 && "$timeout" -le 3600 ]] || die 'Délai de reprise invalide.'
+  fi
   if $sync_hold; then
     [[ -n "$DOCUMENT_VOLUME" ]] || die 'Synchronisation : stockage justificatifs requis.'
     CONTRATS_VOLUME="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data/contrats/pieces-jointes"}}{{if eq .Type "volume"}}{{.Name}}{{end}}{{end}}{{end}}' wavy-contrats-api-recette)"
@@ -86,7 +90,14 @@ if [[ -n "$DOCUMENT_VOLUME" ]]; then
       --user 0:0 --mount "type=volume,source=$CONTRATS_VOLUME,target=/store,readonly,volume-nocopy" \
       --entrypoint sh "$DOCUMENT_IMAGE" -ec 'tar -cpf - -C /store .' > "$backup_dir/contrats.tar"
   else
+    resumed_services=("${QUIESCED_SERVICES[@]}")
+    resume_deadline=$((SECONDS + timeout))
     recette_resume || die 'Reprise des backends RECETTE en échec ; lot non publié.'
+    for service in "${resumed_services[@]}"; do
+      remaining=$((resume_deadline - SECONDS))
+      ((remaining >= 0)) || die "Délai healthy dépassé : $service"
+      wait_container_healthy "$service" "$remaining"
+    done
   fi
   mv "$backup_dir" "$final_backup_dir"
   backup_dir="$final_backup_dir"

@@ -78,7 +78,14 @@ with open(os.environ['FIXTURE_LOG'],'a') as out:out.write(json.dumps(args)+'\n')
 if args[0]=='inspect':
  if '-f' in args:
   field=args[args.index('-f')+1]
-  print('true' if 'Running' in field else ('137' if os.environ.get('FIXTURE_FAIL')=='forced' else '0') if 'ExitCode' in field else 'sha256:fixture')
+  if 'Health' in field:
+   if os.environ.get('FIXTURE_FAIL')=='missing-health': print('missing')
+   elif args[-1]=='wavy-socle-api-recette' and not Path(os.environ['FIXTURE_LOG']+'.ready').exists():
+    Path(os.environ['FIXTURE_LOG']+'.ready').touch()
+    print('starting')
+   else: print('healthy')
+  else:
+   print('true' if 'Running' in field else ('137' if os.environ.get('FIXTURE_FAIL')=='forced' else '0') if 'ExitCode' in field else 'sha256:fixture')
  else:
   print(json.dumps([{'Config':{'Env':['WAVY_FACTURES_STOCKAGE_JUSTIFICATIFS=/app/justificatifs']},'Mounts':[{'Destination':'/app/justificatifs','Type':'volume','Name':'fixture-store'}]}]))
 elif args[0]=='exec':
@@ -104,6 +111,7 @@ class StandardBackup(unittest.TestCase):
         (root/'.env.recette').write_text('WAVY_FACTURES_JUSTIFICATIFS_VOLUME=fixture-store\n')
         archive(root/'fixture.tar')
         exe=root/'bin/docker';exe.write_text(FAKE_DOCKER);exe.chmod(0o700)
+        sleep=root/'bin/sleep';sleep.write_text('#!/bin/sh\nexit 0\n');sleep.chmod(0o700)
         log=root/'calls'
         env=dict(os.environ,PATH=str(root/'bin')+':'+os.environ['PATH'],WAVY_ENV='recette',FIXTURE_LOG=str(log),FIXTURE_ARCHIVE=str(root/'fixture.tar'),FIXTURE_FAIL=failure)
         lock=None
@@ -126,9 +134,19 @@ class StandardBackup(unittest.TestCase):
         started=[i for i,c in enumerate(calls) if c[0]=='start']
         self.assertEqual(len(stopped),6);self.assertEqual(len(dumps),5);self.assertEqual(len(started),6)
         self.assertLess(max(stopped),min(dumps));self.assertLess(max(dumps),archived);self.assertLess(archived,min(started))
+        health=[i for i,c in enumerate(calls) if c[0]=='inspect' and any('.State.Health' in arg for arg in c)]
+        self.assertEqual(len(health),7)
+        self.assertLess(max(started),min(health))
         folders=[p for p in (root/'backups').iterdir() if p.is_dir()]
         self.assertEqual(len(folders),1);self.assertTrue(docs.verify(folders[0])['verified'])
         self.assertTrue(all('readonly' in c[c.index('--mount')+1] and '--network' in c and c[c.index('--network')+1]=='none' for c in calls if c[0]=='run'))
+
+    def test_backup_refuses_un_controle_de_sante_absent_apres_redemarrage(self):
+        root,result,calls=self.run_backup('missing-health')
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('Healthcheck Docker absent',result.stderr)
+        self.assertEqual(sum(c[0]=='start' for c in calls),6)
+        self.assertEqual(list((root/'backups').glob('20*')),[])
 
     def test_document_failure_preserves_incomplete_lot_and_resumes_original_services(self):
         root,result,calls=self.run_backup('documents')

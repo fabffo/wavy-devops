@@ -287,6 +287,35 @@ env_value() {
   printf '%s\n' "${value:-$default_value}"
 }
 
+wait_container_healthy() {
+  local service="$1" status running remaining deadline
+  # Avec un budget explicite, accepter les états transitoires pendant la reprise
+  # d’un backup. Sans budget, conserver le refus immédiat d’un unhealthy.
+  deadline=$((SECONDS + ${2:-120}))
+  while true; do
+    if [[ $# == 2 ]]; then
+      running="$(docker inspect -f '{{.State.Running}}' "$service" 2>/dev/null)" \
+        || die "Conteneur inaccessible pendant la reprise : $service"
+      [[ "$running" == true ]] || die "Conteneur arrêté pendant la reprise : $service"
+    fi
+    status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$service" 2>/dev/null || true)"
+    if [[ "$status" == healthy ]]; then
+      if [[ $# == 2 ]]; then
+        ((SECONDS <= deadline)) || die "Délai healthy dépassé : $service"
+      fi
+      return 0
+    fi
+    if [[ $# == 1 ]]; then
+      [[ "$status" != unhealthy ]] || die "Healthcheck Docker en échec : $service"
+    else
+      [[ "$status" == starting || "$status" == unhealthy ]] || die "Healthcheck Docker absent pendant la reprise : $service"
+    fi
+    remaining=$((deadline - SECONDS))
+    ((remaining > 0)) || die "Délai healthy dépassé : $service"
+    if ((remaining < 2)); then sleep "$remaining"; else sleep 2; fi
+  done
+}
+
 ensure_container_running() {
   local container="$1"
   docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null | grep -q true \

@@ -160,7 +160,7 @@ def delivery_services(command, env, directory, images, overlay, before):
         service = settings.get(name, {})
         config_changed = (old_hash not in (desired[name], historical.get(name))
                           or restart != service.get('restart', restart))
-        if replaced or config_changed:
+        if old['reference'] != image or replaced or config_changed:
             selected.append(name)
         if replaced and component.endswith('-api') and service.get('environment', {}).get('SPRING_FLYWAY_ENABLED') == 'false':
             migrations.append(name)
@@ -204,7 +204,11 @@ def compose_with_migrations(command, args, env, directory, services, selected):
                 subprocess.run(['docker', 'rm', '-f', *containers], check=True)
 
 
-def _recette_compose(root, args, rollback=None, capture=False):
+def recette_delivery_plan(root, before):
+    return _recette_compose(root, ['config'], plan_before=before)
+
+
+def _recette_compose(root, args, rollback=None, capture=False, plan_before=None):
     from recette_pwa import overlay, literal
     versions, digests, images = release(root, 'recette')
     if rollback:
@@ -218,7 +222,8 @@ def _recette_compose(root, args, rollback=None, capture=False):
                   enforce=args[0] not in ('stop', 'down', 'ps', 'logs', 'images', 'restart', 'kill', 'pause', 'unpause', 'exec', 'version', 'config'))
     # Même moteur Compose ; politique de reproduction persistante après synchronisation.
     from sync_recette import sync_overlay
-    pwa = sync_overlay(root, pwa, mutation=args[0] in ('up', 'create', 'run', 'restart', 'unpause'))
+    pwa = sync_overlay(root, pwa, mutation=plan_before is not None
+                       or args[0] in ('up', 'create', 'run', 'restart', 'unpause'))
     raw = (root / 'docker-compose.recette.yml').read_text()
     keys = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*)', raw))
     clean = {k: v for k, v in os.environ.items() if k not in keys and not k.startswith('COMPOSE_')}
@@ -242,7 +247,7 @@ def _recette_compose(root, args, rollback=None, capture=False):
         args = [args[0], '--no-build', *args[1:]]
     from delivery_batch import SESSION_KEY, validate_session
     delivery = not capture and not rollback and args[0] == 'up' and '--wait' in args and SESSION_KEY in os.environ
-    before = validate_session(root, 'recette')['before'] if delivery else None
+    before = validate_session(root, 'recette')['before'] if delivery else plan_before
     # Seul le fichier Compose intermédiaire est temporaire ; tous les bind mounts
     # pointent sur les fichiers persistants versionnés du dépôt, jamais sur /tmp.
     with tempfile.TemporaryDirectory(prefix='wavy-recette-compose-') as temporary:
@@ -255,6 +260,8 @@ def _recette_compose(root, args, rollback=None, capture=False):
                    '-f', str(root / 'docker-compose.recette.yml'), '-f', str(override)]
         if before is not None:
             selected, migrations = delivery_services(command, clean, Path(temporary), images, pwa, before)
+            if plan_before is not None:
+                return selected, migrations
             if not selected:
                 return 0
             if migrations:

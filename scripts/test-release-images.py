@@ -144,7 +144,7 @@ class ReleaseImages(unittest.TestCase):
         self.assertFalse(any('build' in c for c in calls))
 
     def run_install_with_sync_policy(self, *, changed, config_changed=(), session=True, operations=None,
-                                     migration_result=0, install_result=0, rejected_session=False, proxy=False):
+                                     migration_result=0, install_result=0, rejected_session=False, proxy=False, planning=False):
         _, _, images = release.release(self.root, 'recette')
         policy = self.root/'deployments/recette-sync-policy.json'
         policy.parent.mkdir(exist_ok=True)
@@ -210,6 +210,12 @@ class ReleaseImages(unittest.TestCase):
                     release.recette_compose(self.root, operations or ['up', '-d', '--wait', '--wait-timeout', '600'])
                 self.assertEqual(calls, [])
                 return calls
+            if planning:
+                result = release.recette_delivery_plan(self.root, before)
+                validate.assert_not_called()
+                self.assertEqual(calls, [])
+                self.assertEqual({path: path.read_bytes() for path in files}, original)
+                return result
             result = release.recette_compose(self.root, operations or ['up', '-d', '--wait', '--wait-timeout', '600'])
             if session and (not operations or operations[0] == 'up'):
                 validate.assert_called_once_with(self.root, 'recette')
@@ -219,6 +225,13 @@ class ReleaseImages(unittest.TestCase):
         self.assertEqual(result, migration_result or install_result)
         self.assertEqual({path: path.read_bytes() for path in files}, original)
         return calls
+
+    def test_plan_before_backup_is_read_only_and_uses_compose_selection(self):
+        self.assertEqual(self.run_install_with_sync_policy(changed=[], planning=True), ([], []))
+        self.assertEqual(
+            self.run_install_with_sync_policy(changed=['tresorerie-api'], config_changed=['factures-front'], planning=True),
+            (['wavy-tresorerie-api-recette', 'wavy-factures-front-recette'], ['wavy-tresorerie-api-recette']),
+        )
 
     def test_install_enables_flyway_only_for_replaced_apis_and_recreates_them_normally(self):
         calls = self.run_install_with_sync_policy(changed=['tresorerie-api', 'tresorerie-front'])

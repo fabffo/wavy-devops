@@ -18,6 +18,7 @@ class Guards(unittest.TestCase):
         # Horloge et Docker simulés : aucun sommeil réel, aucun daemon sollicité.
         shell = r'''
 source "$1/scripts/_preprod.sh"
+unset SECONDS
 SECONDS=0
 docker() {
   [[ "$1" == inspect ]] || return 97

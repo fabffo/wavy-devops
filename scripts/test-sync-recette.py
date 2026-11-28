@@ -291,6 +291,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 env_name(){ echo recette; }
+env_value(){ echo 600; }; wait_container_healthy(){ echo healthy >> "$EVENTS"; }
 die(){ echo "$*" >&2; exit 1; }
 require_docker(){ :; }; recette_operation_lock(){ :; }
 require_command(){ command -v "$1" >/dev/null; }
@@ -322,7 +323,7 @@ recette_archive_documents(){ tar -cf "$backup_dir/justificatifs.tar" --files-fro
                 result=subprocess.run(['bash',str(fixture/'scripts/backup-db.sh')]+(['--sync-hold'] if hold else []),
                     env=dict(os.environ,EVENTS=str(events),FAIL_ARCHIVE=str(int(fail))),capture_output=True)
                 self.assertEqual(result.returncode == 0,not fail)
-                self.assertEqual(events.read_text().splitlines(),['stop'] if hold and not fail else ['stop','resume'])
+                self.assertEqual(events.read_text().splitlines(),['stop'] if hold and not fail else ['stop','resume'] if fail else ['stop','resume','healthy'])
                 published=list((fixture/'backups').glob('20*'))
                 if not fail:
                     self.assertEqual(len(published),1)

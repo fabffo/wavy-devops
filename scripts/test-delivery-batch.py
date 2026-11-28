@@ -26,6 +26,19 @@ class Batch(unittest.TestCase):
         for name in ('delivery_batch.py','preprod_operation.py','release_images.py','recette_documents.py'):
             shutil.copyfile(ROOT/'scripts'/name,scripts/name)
         shutil.copytree(ROOT/'versions',self.root/'versions')
+        with (scripts/'release_images.py').open('a') as stream:
+            stream.write("""
+def recette_delivery_plan(root, before):
+    if os.environ.get('FIXTURE_NO_CHANGES'): return [], []
+    return ['wavy-factures-api-recette'], ['wavy-factures-api-recette']
+""")
+        (scripts/'delivery_check.py').write_text("""
+import os, sys
+from pathlib import Path
+assert sys.argv[1:] == ['runtime']
+with Path(os.environ['FIXTURE_EVENTS']).open('a') as stream: print('runtime', file=stream)
+sys.exit(17 if os.environ.get('FIXTURE_UNHEALTHY') else 0)
+""")
         (scripts/'delivery-preflight.sh').write_text('#!/bin/sh\nprintf "preflight\\n" >> "$FIXTURE_EVENTS"\n')
         (scripts/'delivery-apply.sh').write_text('''#!/bin/bash
 set -euo pipefail
@@ -74,6 +87,18 @@ case "$*" in *Config.Image*) echo fixture-old-reference;; *) echo fixture-old-im
         self.assertEqual(record['phase'],'complete')
         self.assertEqual(len(record['completed']),13)
 
+    def test_livraison_sans_changement_controle_le_runtime_sans_sauvegarde(self):
+        for unhealthy in (False, True):
+            with self.subTest(unhealthy=unhealthy):
+                self.events.unlink(missing_ok=True)
+                env = dict(self.env, FIXTURE_NO_CHANGES='1', FIXTURE_UNHEALTHY='1' if unhealthy else '')
+                result = self.run_batch(env)
+                self.assertEqual(result.returncode, 17 if unhealthy else 0, result.stderr)
+                self.assertEqual(self.events.read_text().splitlines(), ['preflight', 'runtime'])
+                self.assertFalse((self.root/'backups').exists())
+                if unhealthy: self.assertIn('etape=runtime', result.stderr)
+                else: self.assertIn('aucune sauvegarde ni recréation', result.stdout)
+
     def test_corrupt_backup_never_reaches_apply(self):
         result=self.run_batch(dict(self.env,FIXTURE_CORRUPT='1'))
         self.assertEqual(result.returncode,1)
@@ -111,7 +136,10 @@ env_value() { case "$2" in WAVY_INSTALL_HOSTNAME) hostname -s;; *) printf '600\\
             ' rival=subprocess.run([sys.executable,"-B","-c",code,'+repr(str(ROOT/'scripts'))+',str(root)], env=env, capture_output=True)\n'
             ' assert rival.returncode != 0, "Concurrent operation admitted"\n')
         # Le verificateur d'images est hors sujet : pas de daemon utilise.
-        (scripts/'release_images.py').write_text((ROOT/'scripts/release_images.py').read_text().split("if __name__")[0])
+        release_script = scripts/'release_images.py'
+        stub = release_script.read_text().rsplit('def recette_delivery_plan', 1)[1]
+        release_script.write_text((ROOT/'scripts/release_images.py').read_text().split("if __name__")[0]
+                                  + 'def recette_delivery_plan' + stub)
         docker = self.root/'bin/docker'
         docker.write_text('''#!/bin/sh
 case "$*" in context*) echo unix:///var/run/docker.sock;; *Config.Image*) echo fixture-old-reference;; *) echo fixture-old-image;; esac

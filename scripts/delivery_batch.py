@@ -14,7 +14,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 from preprod_operation import Operation, atomic_json, command_environment, read_private
-from release_images import COMPONENTS, recette_operation, release
+from release_images import COMPONENTS, recette_delivery_plan, recette_operation, release
 ROOT = Path(__file__).resolve().parent.parent
 SESSION_KEY = 'WAVY_DELIVERY_SESSION_FD'
 SEALS = fcntl.F_SEAL_SEAL | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_GROW | fcntl.F_SEAL_WRITE
@@ -147,6 +147,17 @@ def run(root, environment):
             if code: return fail(record_path, state, stage, code)
             state['before'] = snapshot(environment)
             atomic_json(record_path, state)
+            if environment == 'recette':
+                stage = 'plan'
+                selected, migrations = recette_delivery_plan(root, state['before'])
+                if not selected and not migrations:
+                    stage = 'runtime'
+                    code = child([sys.executable, str(root/'scripts/delivery_check.py'), 'runtime'], env, [lock_fd])
+                    if code: return fail(record_path, state, stage, code)
+                    state.update(phase='complete', completed=COMPONENTS, noChanges=True)
+                    atomic_json(record_path, state)
+                    print(f'Livraison {environment} : état conforme, aucune sauvegarde ni recréation. Bilan : {record_path}', flush=True)
+                    return 0
             stage = 'backup'
             state['phase'] = 'backup'
             atomic_json(record_path, state)
