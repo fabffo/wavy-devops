@@ -660,13 +660,28 @@ def check_shell_boundary(obj):
     require(all(env.get(k) == v for k,v in SHELL_UPSTREAMS.items()), 'Destination externe interdite dans le Shell')
     config = command(['docker','exec','wavy-erp-shell-recette','nginx','-T']).decode('utf-8')
     config = '\n'.join(line.split('#',1)[0] for line in config.splitlines())
-    allowed = set(SHELL_UPSTREAMS.values()) | {'$private_api_origin', '$wavy_pwa_origin$uri$is_args$args'}
-    targets = re.findall(r'\bproxy_pass\s+([^;]+);', config)
-    require(targets and all(t.strip() in allowed for t in targets), 'Proxy sortant interdit dans le Shell')
+    allowed = set(SHELL_UPSTREAMS.values()) | {'$private_api_origin', '$wavy_pwa_origin$uri$is_args$args', '$wavy_front_origin'}
+    targets = [target.strip() for target in re.findall(r'\bproxy_pass\s+([^;]+);', config)]
+    require(targets and all(t in allowed for t in targets), 'Proxy sortant interdit dans le Shell')
     for variable, target in [('private_api_origin',SHELL_UPSTREAMS['API_UPSTREAM']), ('wavy_pwa_origin','http://wavy-pwa-recette')]:
         assignments = re.findall(r'\bset\s+\$'+variable+r'\s+([^;]+);',config)
         used = any('$'+variable in t for t in targets)
         require((assignments or not used) and all(x.strip() == target for x in assignments), 'Destination variable du Shell invalide')
+    if '$wavy_front_origin' in targets:
+        maps = re.findall(r'\bmap\s+([^{}]*?\$wavy_front_origin)\s*\{([^{}]*)\}', config)
+        require(len(maps) == 1 and maps[0][0].split() == ['$wavy_front_upstream', '$wavy_front_origin']
+                and maps[0][1].split() == ['~^(http://[a-zA-Z0-9._:-]+)/$', '$1;'],
+                'Transformation de destination frontend invalide')
+        require(not re.search(r'\bset\s+\$wavy_front_origin\b', config),
+                'Redéfinition de destination frontend interdite')
+        destinations = re.findall(r'\bset\s+\$wavy_front_upstream\s+([^;]+);', config)
+        routes = re.findall(r'\blocation\s+/modules/([a-z]+)/\s*\{\s*set\s+\$wavy_front_upstream\s+([^;]+);'
+                            r'[^{}]*?\bproxy_pass\s+\$wavy_front_origin\s*;', config)
+        expected_routes = {key.removesuffix('_FRONT_UPSTREAM').lower(): target
+                           for key, target in SHELL_UPSTREAMS.items() if key.endswith('_FRONT_UPSTREAM')}
+        require(sorted(x.strip() for x in destinations) == sorted(expected_routes.values())
+                and targets.count('$wavy_front_origin') == len(expected_routes)
+                and dict(routes) == expected_routes, 'Destination frontend hors liste du Shell')
 
 
 def anthropic_proxy_enabled(root):

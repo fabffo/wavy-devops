@@ -25,11 +25,19 @@ class NginxRoutes(unittest.TestCase):
                 shell = (ASSETS/'shell.conf.template').read_text()
                 shell += '''
 server { listen 127.0.0.1:8088;
+ location = /api/auth/session {
+  add_header WWW-Authenticate 'Basic realm="test"' always;
+  return 200 "$request_method:$request_uri";
+ }
  location /api/ {
   if ($http_cookie = "") { return 401; }
   if ($http_cookie = "forbidden") { return 403; }
   if ($http_cookie = "other-tenant") { return 404; }
   return 200 "authorized-fixture";
+ }
+ location / {
+  default_type text/html;
+  return 200 '<base href="/">$request_uri';
  }
 }
 server { listen 127.0.0.1:8089; location / { return 200 "pwa:$request_uri"; } }
@@ -49,7 +57,7 @@ server { listen 127.0.0.1:8089; location / { return 200 "pwa:$request_uri"; } }
                        '-e','WAVY_PWA_PUBLIC_ORIGIN='+ORIGIN,
                        '-e','NGINX_ENVSUBST_FILTER=_UPSTREAM$|^WAVY_PWA_PUBLIC_ORIGIN$']
                 for key in ('API','SOCLE_FRONT','TIERS_FRONT','CONTRATS_FRONT','FACTURES_FRONT','TRESORERIE_FRONT'):
-                    cmd += ['-e',key+'_UPSTREAM=http://127.0.0.1:8088']
+                    cmd += ['-e',key+'_UPSTREAM=http://127.0.0.1:8088'+('' if key == 'API' else '/')]
                 for source,target in mounts:
                     cmd += ['--mount',f'type=bind,source={source},target={target},readonly']
                 cmd += [image]
@@ -68,6 +76,15 @@ server { listen 127.0.0.1:8089; location / { return 200 "pwa:$request_uri"; } }
                             time.sleep(.1)
                         self.assertTrue(result.stdout.startswith('HTTP/'),result.stderr)
                         return int(result.stdout.splitlines()[0].split()[1]),result.stdout
+                    status, headers = request('POST', '/api/auth/session?check=1')
+                    self.assertEqual(status, 200)
+                    self.assertIn('POST:/api/auth/session?check=1', headers)
+                    self.assertNotIn('WWW-Authenticate:', headers)
+                    for module in ('socle', 'tiers', 'contrats', 'factures', 'tresorerie'):
+                        status, response = request('GET', f'/modules/{module}/fiche%20A?x=1')
+                        self.assertEqual(status, 200)
+                        self.assertIn(f'<base href="/modules/{module}/">', response)
+                        self.assertIn('/fiche%20A?x=1', response)
                     self.assertEqual(request('GET','/pwa')[0],308 if visible else 404)
                     status,body = request('GET','/pwa/notes-frais?x=1')
                     self.assertEqual(status,200 if visible else 404)

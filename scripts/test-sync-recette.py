@@ -608,7 +608,14 @@ else:print('[]')
         # Un proxy arbitraire, un upstream variable externe ou un forwarding actif échouent.
         for replacement in [config+'\nlocation /escape { proxy_pass http://example.test; }',
                             config.replace('set $private_api_origin http://wavy-gateway-recette:8088;',
-                                           'set $private_api_origin http://example.test;')]:
+                                           'set $private_api_origin http://example.test;'),
+                            config.replace('set $wavy_front_upstream http://wavy-tiers-front-recette/;',
+                                           'set $wavy_front_upstream http://example.test/;'),
+                            config.replace('~^(http://[a-zA-Z0-9._:-]+)/$ $1;',
+                                           'default http://example.test;'),
+                            config.replace('set $wavy_front_upstream http://wavy-tiers-front-recette/;',
+                                           'set $wavy_front_upstream http://wavy-tiers-front-recette/;'
+                                           ' set $wavy_front_origin http://example.test;')]:
             with patch.object(sync,'command',side_effect=lambda args:b'0\n0\n' if args[3]=='cat' else replacement.encode()):
                 with self.assertRaises(ValueError):sync.check_shell_boundary(objects['wavy-erp-shell-recette'])
         with patch.object(sync,'command',return_value=b'1\n0\n'):

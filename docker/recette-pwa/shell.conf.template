@@ -1,7 +1,13 @@
 map "$request_method:$http_origin" $wavy_notes_origin_denied { default 1; ~^(GET|HEAD|OPTIONS): 0; "POST:${WAVY_PWA_PUBLIC_ORIGIN}" 0; "PUT:${WAVY_PWA_PUBLIC_ORIGIN}" 0; "PATCH:${WAVY_PWA_PUBLIC_ORIGIN}" 0; "DELETE:${WAVY_PWA_PUBLIC_ORIGIN}" 0; }
 map $http_x_forwarded_proto $wavy_forwarded_proto { default $scheme; https https; }
+# Les destinations frontend conservent leur slash final dans les variables Compose.
+# Le proxy reçoit une origine sans URI pour transmettre le chemin réécrit et ses paramètres.
+map $wavy_front_upstream $wavy_front_origin {
+  ~^(http://[a-zA-Z0-9._:-]+)/$ $1;
+}
 server {
   listen 80;
+  resolver 127.0.0.11 valid=5s ipv6=off;
   server_name _;
   root /usr/share/nginx/html;
   index index.html;
@@ -13,14 +19,54 @@ server {
   include /etc/nginx/pwa-route.conf;
   include /etc/nginx/wavy-pwa/notes.conf;
   location = /pwa-integration.json { add_header Cache-Control "no-store" always; }
-  location = /api/auth/session { proxy_pass ${API_UPSTREAM}; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $wavy_forwarded_proto; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_hide_header WWW-Authenticate; }
-  location /api/ { client_max_body_size 64m; proxy_pass ${API_UPSTREAM}; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $wavy_forwarded_proto; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }
+  location = /api/auth/session { proxy_pass $private_api_origin; proxy_redirect ${API_UPSTREAM}/ /; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $wavy_forwarded_proto; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_hide_header WWW-Authenticate; }
+  location /api/ { client_max_body_size 64m; proxy_pass $private_api_origin; proxy_redirect ${API_UPSTREAM}/ /; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $wavy_forwarded_proto; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }
 
-  location /modules/socle/ { proxy_pass ${SOCLE_FRONT_UPSTREAM}; proxy_set_header Accept-Encoding ""; sub_filter '<base href="/">' '<base href="/modules/socle/">'; sub_filter_once off; }
-  location /modules/tiers/ { proxy_pass ${TIERS_FRONT_UPSTREAM}; proxy_set_header Accept-Encoding ""; sub_filter '<base href="/">' '<base href="/modules/tiers/">'; sub_filter_once off; }
-  location /modules/contrats/ { proxy_pass ${CONTRATS_FRONT_UPSTREAM}; proxy_set_header Accept-Encoding ""; sub_filter '<base href="/">' '<base href="/modules/contrats/">'; sub_filter_once off; }
-  location /modules/factures/ { proxy_pass ${FACTURES_FRONT_UPSTREAM}; proxy_set_header Accept-Encoding ""; sub_filter '<base href="/">' '<base href="/modules/factures/">'; sub_filter_once off; }
-  location /modules/tresorerie/ { proxy_pass ${TRESORERIE_FRONT_UPSTREAM}; proxy_set_header Accept-Encoding ""; sub_filter '<base href="/">' '<base href="/modules/tresorerie/">'; sub_filter_once off; }
+  location /modules/socle/ {
+    set $wavy_front_upstream ${SOCLE_FRONT_UPSTREAM};
+    rewrite ^/modules/socle/(.*)$ /$1 break;
+    proxy_pass $wavy_front_origin;
+    proxy_redirect ${SOCLE_FRONT_UPSTREAM} /modules/socle/;
+    proxy_set_header Accept-Encoding "";
+    sub_filter '<base href="/">' '<base href="/modules/socle/">';
+    sub_filter_once off;
+  }
+  location /modules/tiers/ {
+    set $wavy_front_upstream ${TIERS_FRONT_UPSTREAM};
+    rewrite ^/modules/tiers/(.*)$ /$1 break;
+    proxy_pass $wavy_front_origin;
+    proxy_redirect ${TIERS_FRONT_UPSTREAM} /modules/tiers/;
+    proxy_set_header Accept-Encoding "";
+    sub_filter '<base href="/">' '<base href="/modules/tiers/">';
+    sub_filter_once off;
+  }
+  location /modules/contrats/ {
+    set $wavy_front_upstream ${CONTRATS_FRONT_UPSTREAM};
+    rewrite ^/modules/contrats/(.*)$ /$1 break;
+    proxy_pass $wavy_front_origin;
+    proxy_redirect ${CONTRATS_FRONT_UPSTREAM} /modules/contrats/;
+    proxy_set_header Accept-Encoding "";
+    sub_filter '<base href="/">' '<base href="/modules/contrats/">';
+    sub_filter_once off;
+  }
+  location /modules/factures/ {
+    set $wavy_front_upstream ${FACTURES_FRONT_UPSTREAM};
+    rewrite ^/modules/factures/(.*)$ /$1 break;
+    proxy_pass $wavy_front_origin;
+    proxy_redirect ${FACTURES_FRONT_UPSTREAM} /modules/factures/;
+    proxy_set_header Accept-Encoding "";
+    sub_filter '<base href="/">' '<base href="/modules/factures/">';
+    sub_filter_once off;
+  }
+  location /modules/tresorerie/ {
+    set $wavy_front_upstream ${TRESORERIE_FRONT_UPSTREAM};
+    rewrite ^/modules/tresorerie/(.*)$ /$1 break;
+    proxy_pass $wavy_front_origin;
+    proxy_redirect ${TRESORERIE_FRONT_UPSTREAM} /modules/tresorerie/;
+    proxy_set_header Accept-Encoding "";
+    sub_filter '<base href="/">' '<base href="/modules/tresorerie/">';
+    sub_filter_once off;
+  }
 
   location / { try_files $uri $uri/ /index.html; }
 }
