@@ -227,6 +227,8 @@ services:
   wavy-factures-api-recette:
     container_name: wavy-factures-api-recette
     image: ${WAVY_IMAGE_REGISTRY}/wavy-factures-api:${FACTURES_API_VERSION}@${FACTURES_API_DIGEST:?Digest de release requis}
+    # Le réglage de la VM pilote l’import utilisateur, y compris en RECETTE isolée.
+    command: ["--wavy.ai.achat-auto-creation-enabled=${WAVY_AI_ACHAT_AUTO_CREATION_ENABLED:-true}"]
     environment:
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SPRING_PROFILES_ACTIVE: ${WAVY_FACTURES_SPRING_PROFILES_ACTIVE:-recette}
