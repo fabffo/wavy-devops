@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 umask 077
-[[ ( $# == 1 && ( $1 == recette || $1 == preprod ) ) || ( $# == 2 && $1 == recette && $2 == --check ) ]] || die 'Usage : ./wavy install recette [--check] | preprod'
+[[ ( $# == 1 && ( $1 == recette || $1 == preprod || $1 == prod ) ) || ( $# == 2 && $1 == recette && $2 == --check ) ]] || die 'Usage : ./wavy install recette [--check] | preprod | prod'
 env="$1"
 if [[ "${2:-}" == --check ]]; then
   exec python3 -B "$SCRIPT_DIR/delivery_check.py" diagnose

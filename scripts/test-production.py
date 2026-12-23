@@ -1,0 +1,102 @@
+"""Contrôles hors VPS, sans accès aux secrets ou au stockage externe."""
+
+import datetime as dt
+import hashlib
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import prod_backup as backup
+import production as prod
+
+ROOT = Path(__file__).resolve().parents[1]
+IMAGES = prod.release(ROOT, "prod")[2]
+API = "factures-api"
+REVIEW = {API: IMAGES[API].split("@")[1]}
+
+
+def parameters():
+    lines = (ROOT / "prod/application.example").read_text().splitlines()
+    return {
+        k: v.replace("CHANGE_ME", hashlib.sha256(k.encode()).hexdigest())
+        for k, v in (line.split("=", 1) for line in lines)
+    }
+
+
+class Production(unittest.TestCase):
+    def test_promotion(self):
+        self.assertEqual(len(IMAGES), 13)
+        self.assertEqual(IMAGES, prod.release(ROOT, "preprod")[2])
+
+    def test_front(self):
+        for changes in ([], ["erp-shell", "pwa", "socle-front"]):
+            self.assertFalse(prod.required(changes, IMAGES, {}, self.fail))
+
+    def test_risk(self):
+        for changes in (["socle-postgres"], ["gateway"], ["pwa", API]):
+            self.assertTrue(prod.required(changes, IMAGES, {}, self.fail))
+
+    def test_review(self):
+        self.assertFalse(prod.required([API], IMAGES, REVIEW, lambda: True))
+        self.assertTrue(prod.required([API], IMAGES, REVIEW, lambda: False))
+        self.assertTrue(prod.required([API], IMAGES, {API: "unrelated"}, self.fail))
+
+    def test_config_change_requires_backup(self):
+        before = {API: {"reference": IMAGES[API]}}
+        self.assertTrue(prod.required([API], IMAGES, REVIEW, self.fail, before))
+
+    def test_foreign_machine(self):
+        with patch.object(prod.socket, "gethostname", return_value="recette"):
+            self.assertRaises(ValueError, prod.host)
+
+    def test_parameters(self):
+        values = prod.application(parameters())
+        for key, val in [
+            ("WAVY_COOKIE_SECURE", "false"),
+            ("WAVY_CORS_ALLOWED_ORIGIN_PATTERNS", "*"),
+            ("WAVY_AI_API_KEY", "CHANGE_ME"),
+            ("WAVY_SESSION_SECRET", values["WAVY_SOCLE_DB_PASSWORD"]),
+            ("DOCKER_HOST", "tcp://localhost"),
+        ]:
+            self.assertRaises(ValueError, prod.application, dict(values, **{key: val}))
+
+    def test_isolation(self):
+        spec = prod.model(ROOT, parameters())
+        self.assertEqual(len(spec["services"]), 18)
+        for name, item in spec["services"].items():
+            if name == prod.SHELL:
+                self.assertEqual(item["ports"], ["127.0.0.1:14443:80"])
+            else:
+                self.assertNotIn("ports", item)
+            if name.endswith("-postgres"):
+                self.assertEqual(item["environment"]["POSTGRES_USER"], "postgres")
+                self.assertTrue(spec["networks"][item["networks"][0]]["internal"])
+            if "-api-" in name:
+                self.assertEqual(item["environment"]["SPRING_FLYWAY_CLEAN_DISABLED"], "true")
+
+    def test_retention(self):
+        now = dt.datetime(2027, 1, 17, 5, tzinfo=backup.UTC)
+        rows = [
+            {"time": (now - dt.timedelta(days=i)).isoformat(), "id": i, "tags": ["daily"]}
+            for i in range(70)
+        ]
+        rows.append({"time": now.isoformat(), "id": 100, "tags": ["migration"]})
+        self.assertEqual(set(range(70)) - set(backup.previous(rows, now)), {0, 1, 2, 3, 4, 5, 6, 7, 17})
+        self.assertNotIn(100, backup.previous(rows, now))
+
+    def test_overlap(self):
+        now = dt.datetime(2026, 6, 1, 5, tzinfo=backup.UTC)
+        rows = [
+            {"time": (now - dt.timedelta(days=i)).isoformat(), "id": i, "tags": ["daily"]}
+            for i in range(40)
+        ]
+        self.assertEqual(backup.previous(rows, now), list(range(7, 40)))
+
+    def test_no_forget_after_failure(self):
+        with patch.object(backup, "snapshots", return_value=[]), patch.object(backup, "restic") as run:
+            self.assertRaises(ValueError, backup.rotate)
+            run.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

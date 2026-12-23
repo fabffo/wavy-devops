@@ -1,0 +1,7 @@
+[Unit]
+Description=Wavy restore-test
+[Timer]
+OnCalendar=*-*-01 03:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

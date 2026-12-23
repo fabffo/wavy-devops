@@ -51,7 +51,16 @@ def validate_session(root, environment, component=None, version=None, digest=Non
 
 @contextmanager
 def locked(root, environment):
-    if environment == 'preprod':
+    if environment == 'prod':
+        import production as prod
+        prod.host()
+        os.environ.clear()
+        os.environ.update(prod.CLEAN)
+        (root/'deployments').mkdir(mode=0o700,exist_ok=True)
+        with (prod.STATE/'operation.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield lock.fileno(), dict(prod.CLEAN)
+    elif environment == 'preprod':
         with Operation(root) as operation:
             yield operation.fd, command_environment(root, operation.fd)
     else:
@@ -143,9 +152,17 @@ def run(root, environment):
                  'backup':None, 'backupVerified':False, 'before':{}, 'completed':[]}
         stage = 'preflight'; capsule = None
         try:
-            code = child(['bash', str(root/'scripts/delivery-preflight.sh'), environment], env, [lock_fd])
-            if code: return fail(record_path, state, stage, code)
-            state['before'] = snapshot(environment)
+            if environment == 'prod':
+                import production as prod
+                import prod_backup as backup
+                values, spec, changed, initial = prod.plan(root, state['images'])
+                state.update(changed=changed, initial=initial, noChanges=not changed)
+                if not initial and changed:
+                    state['before'] = snapshot(environment)
+            else:
+                code = child(['bash', str(root/'scripts/delivery-preflight.sh'), environment], env, [lock_fd])
+                if code: return fail(record_path, state, stage, code)
+                state['before'] = snapshot(environment)
             atomic_json(record_path, state)
             if environment == 'recette':
                 stage = 'plan'
@@ -161,45 +178,57 @@ def run(root, environment):
             stage = 'backup'
             state['phase'] = 'backup'
             atomic_json(record_path, state)
-            before = backup_folders(root, environment)
-            provider = 'backup-preprod.sh' if environment == 'preprod' else 'backup-db.sh'
-            backup_env = dict(env, WAVY_ENV=environment)
-            code = child(['bash', str(root/'scripts'/provider)], backup_env, [lock_fd])
-            if code: return fail(record_path, state, stage, code)
-            created = backup_folders(root, environment) - before
-            if len(created) != 1: raise ValueError('Lot coordonne unique introuvable')
-            path = created.pop()
-            stage = 'backup_integrity'
-            state.update(backup=str(path), phase='backup_integrity')
+            if environment == 'prod':
+                reviewed = json.loads((root/'versions/prod.stateless.json').read_text())
+                if not initial and prod.required(changed, state['images'], reviewed, backup.recent, state['before']):
+                    state['backup'] = backup.create('migration')
+                    state['backupVerified'] = True
+                stage = 'apply'
+                state.update(phase='applying')
+                atomic_json(record_path, state)
+                prod.apply(root, values, spec, changed, initial, state['backupVerified'])
+                print('PROD composants modifiés', changed, flush=True)
+            else:
+                before = backup_folders(root, environment)
+                provider = 'backup-preprod.sh' if environment == 'preprod' else 'backup-db.sh'
+                backup_env = dict(env, WAVY_ENV=environment)
+                code = child(['bash', str(root/'scripts'/provider)], backup_env, [lock_fd])
+                if code: return fail(record_path, state, stage, code)
+                created = backup_folders(root, environment) - before
+                if len(created) != 1: raise ValueError('Lot coordonne unique introuvable')
+                path = created.pop()
+                stage = 'backup_integrity'
+                state.update(backup=str(path), phase='backup_integrity')
+                atomic_json(record_path, state)
+                verify_backup(root, environment, path)
+                state.update(backup=str(path), backupVerified=True, phase='applying')
+                atomic_json(record_path, state)
+                capsule = os.memfd_create('wavy-delivery', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+                proof = dict(state, root=str(root), issuerPid=os.getpid(), issuerFd=capsule)
+                payload = json.dumps(proof).encode()
+                if os.write(capsule, payload) != len(payload): raise ValueError('Contexte incomplet')
+                fcntl.fcntl(capsule, fcntl.F_ADD_SEALS, SEALS)
+                apply_env = dict(env, **{SESSION_KEY:str(capsule)})
+                print(f'Livraison {environment} : un lot coordonne verifie ; application des 13 images.', flush=True)
+                stage = 'apply'
+                journal = root/f'deployments/{environment}.tsv'
+                previous_lines = len(journal.read_text().splitlines()) if journal.is_file() else 0
+                code = child(['bash', str(root/'scripts/delivery-apply.sh'), environment], apply_env, [lock_fd, capsule])
+                if environment == 'preprod' and journal.is_file():
+                    for line in journal.read_text().splitlines()[previous_lines:]:
+                        fields = line.split('\t')
+                        if len(fields) >= 9 and fields[2] == environment and fields[3] in COMPONENTS:
+                            if fields[8] == 'OK': state['completed'].append(fields[3])
+                            elif fields[8] == 'KO': state['failedComponent'] = fields[3]
+                if code: return fail(record_path, state, stage, code)
+            state.update(phase='complete', completed=state.get('changed', COMPONENTS))
             atomic_json(record_path, state)
-            verify_backup(root, environment, path)
-            state.update(backup=str(path), backupVerified=True, phase='applying')
-            atomic_json(record_path, state)
-            capsule = os.memfd_create('wavy-delivery', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
-            proof = dict(state, root=str(root), issuerPid=os.getpid(), issuerFd=capsule)
-            payload = json.dumps(proof).encode()
-            if os.write(capsule, payload) != len(payload): raise ValueError('Contexte incomplet')
-            fcntl.fcntl(capsule, fcntl.F_ADD_SEALS, SEALS)
-            apply_env = dict(env, **{SESSION_KEY:str(capsule)})
-            print(f'Livraison {environment} : un lot coordonne verifie ; application des 13 images.', flush=True)
-            stage = 'apply'
-            journal = root/f'deployments/{environment}.tsv'
-            previous_lines = len(journal.read_text().splitlines()) if journal.is_file() else 0
-            code = child(['bash', str(root/'scripts/delivery-apply.sh'), environment], apply_env, [lock_fd, capsule])
-            if environment == 'preprod' and journal.is_file():
-                for line in journal.read_text().splitlines()[previous_lines:]:
-                    fields = line.split('\t')
-                    if len(fields) >= 9 and fields[2] == environment and fields[3] in COMPONENTS:
-                        if fields[8] == 'OK': state['completed'].append(fields[3])
-                        elif fields[8] == 'KO': state['failedComponent'] = fields[3]
-            if code: return fail(record_path, state, stage, code)
-            state.update(phase='complete', completed=COMPONENTS)
-            atomic_json(record_path, state)
-            print(f'Livraison {environment} complete : 13 composants, une sauvegarde. Bilan : {record_path}', flush=True)
+            print(f'Livraison {environment} complete. Bilan : {record_path}', flush=True)
             return 0
         except KeyboardInterrupt:
             return fail(record_path, state, stage, 130)
-        except Exception:
+        except Exception as exc:
+            state['failureType'] = type(exc).__name__
             return fail(record_path, state, stage, 1)
         finally:
             if capsule is not None: os.close(capsule)
@@ -216,7 +245,7 @@ def fail(path, state, stage, code):
 def main():
     try:
         action, environment = sys.argv[1:3]
-        if environment not in ('recette','preprod'): raise ValueError('Environnement')
+        if environment not in ('recette','preprod','prod'): raise ValueError('Environnement')
         if action == 'run' and len(sys.argv) == 3: return run(ROOT, environment)
         if action == 'check' and len(sys.argv) in (3,6):
             validate_session(ROOT, environment, *sys.argv[3:]); return 0

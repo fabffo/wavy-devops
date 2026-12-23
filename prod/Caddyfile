@@ -1,0 +1,10 @@
+erp.wavyservices.fr {
+    @public not remote_ip 127.0.0.1 ::1
+    respond @public 403
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        X-Frame-Options SAMEORIGIN
+    }
+    reverse_proxy 127.0.0.1:14443
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Wavy PROD %i
+After=network-online.target docker.service
+Requires=docker.service
+OnFailure=wavy-alert@%i.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wavy-devops
+UMask=0077
+ExecStart=/usr/bin/python3 -B scripts/prod_backup.py %i
+TimeoutStartSec=4h
+Nice=10

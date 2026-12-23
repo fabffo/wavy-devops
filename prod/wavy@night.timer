@@ -1,0 +1,7 @@
+[Unit]
+Description=Wavy night
+[Timer]
+OnCalendar=*-*-* 01:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

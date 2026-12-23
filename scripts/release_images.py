@@ -60,7 +60,7 @@ def verify(root, env, references=None):
     # Vérifier l'ensemble avant toute recréation, même pour une commande ciblée.
     for component, pinned in images.items():
         tag, expected = pinned.split('@')
-        if env == 'recette':
+        if env in ('recette','prod'):
             # Le digest est l'autorité ; un tag mutable ne doit pas décider du
             # contenu installé. Réutiliser une image épinglée déjà vérifiable
             # évite un second téléchargement après la sauvegarde.

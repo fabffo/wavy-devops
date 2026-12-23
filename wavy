@@ -51,6 +51,7 @@ Usage :
   ./wavy doctor
   ./wavy install recette [--check]
   ./wavy install preprod
+  ./wavy install prod
   ./wavy validate recette
   ./wavy start local|recette
   ./scripts/initialize-preprod.sh --empty-installation

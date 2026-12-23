@@ -1,0 +1,6 @@
+[Unit]
+Description=Alerte Wavy
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wavy-devops
+ExecStart=/usr/bin/python3 -B scripts/prod_backup.py alert %i
