@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fonctions opérationnelles ; source sans effet. Même image utilitaire déjà épinglée.
 DOCUMENT_VOLUME=wavy-preprod_documents-preprod
-DOCUMENT_TOOL_IMAGE=postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f
+DOCUMENT_TOOL_IMAGE="$(cat "$ROOT_DIR/versions/postgres.image")"
 preprod_document_volume_guard() {
   [[ "$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$DOCUMENT_VOLUME")" == wavy-preprod ]] || die 'Volume documentaire hors PREPROD.'
   [[ "$(docker volume inspect -f '{{index .Labels "com.docker.compose.volume"}}' "$DOCUMENT_VOLUME")" == documents-preprod ]] || die 'Volume documentaire inattendu.'

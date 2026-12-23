@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SECRET = 'fictional-smoke-password-do-not-log'
 COMPONENTS = ('socle-api tiers-api contrats-api factures-api tresorerie-api gateway '
               'socle-front tiers-front contrats-front factures-front tresorerie-front pwa erp-shell').split()
-POSTGRES = 'postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f'
+POSTGRES = 'postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93'
 ABANDONED = {'phase':'abandoned','mutationStarted':False,'previous':None,'completed':[],'observed':{}}
 
 

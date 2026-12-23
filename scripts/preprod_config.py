@@ -224,7 +224,7 @@ def validate(env_path):
     for db in ['socle','tiers','contrats','factures','tresorerie']:
         service = services[db+'-postgres']
         check(service['container_name'] == db+'-db-preprod', 'Nom de base hors PREPROD')
-        check(service['image'] == 'postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f', 'Image PostgreSQL non approuvée')
+        check(re.fullmatch(r'postgres:16[.]\d+-alpine@sha256:[0-9a-f]{64}', service['image']) and service['image'] == (ROOT / 'versions/postgres.image').read_text().strip(), 'Image PostgreSQL non approuvée')
         se = service['environment']
         prefix = 'WAVY_'+db.upper()+'_DB_'
         check(se['POSTGRES_PASSWORD'] == e[prefix+'PASSWORD'] and se['POSTGRES_DB'] == e[prefix+'NAME'] and se['POSTGRES_USER'] == e[prefix+('USERNAME' if db == 'socle' else 'USER')], 'Configuration DB différente du dotenv')

@@ -44,7 +44,7 @@ x-front: &front
 
 services:
   socle-postgres:
-    image: postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: socle-db-preprod
     restart: unless-stopped
     environment:
@@ -55,7 +55,7 @@ services:
     healthcheck: {test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"], interval: 10s, timeout: 5s, retries: 12}
     networks: [wavy-preprod]
   tiers-postgres:
-    image: postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: tiers-db-preprod
     restart: unless-stopped
     environment: {POSTGRES_DB: "${WAVY_TIERS_DB_NAME:?required}", POSTGRES_USER: "${WAVY_TIERS_DB_USER:?required}", POSTGRES_PASSWORD: "${WAVY_TIERS_DB_PASSWORD:?required}"}
@@ -63,7 +63,7 @@ services:
     healthcheck: {test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"], interval: 10s, timeout: 5s, retries: 12}
     networks: [wavy-preprod]
   contrats-postgres:
-    image: postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: contrats-db-preprod
     restart: unless-stopped
     environment: {POSTGRES_DB: "${WAVY_CONTRATS_DB_NAME:?required}", POSTGRES_USER: "${WAVY_CONTRATS_DB_USER:?required}", POSTGRES_PASSWORD: "${WAVY_CONTRATS_DB_PASSWORD:?required}"}
@@ -71,7 +71,7 @@ services:
     healthcheck: {test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"], interval: 10s, timeout: 5s, retries: 12}
     networks: [wavy-preprod]
   factures-postgres:
-    image: postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: factures-db-preprod
     restart: unless-stopped
     environment: {POSTGRES_DB: "${WAVY_FACTURES_DB_NAME:?required}", POSTGRES_USER: "${WAVY_FACTURES_DB_USER:?required}", POSTGRES_PASSWORD: "${WAVY_FACTURES_DB_PASSWORD:?required}"}
@@ -79,7 +79,7 @@ services:
     healthcheck: {test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"], interval: 10s, timeout: 5s, retries: 12}
     networks: [wavy-preprod]
   tresorerie-postgres:
-    image: postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: tresorerie-db-preprod
     restart: unless-stopped
     environment: {POSTGRES_DB: "${WAVY_TRESORERIE_DB_NAME:?required}", POSTGRES_USER: "${WAVY_TRESORERIE_DB_USER:?required}", POSTGRES_PASSWORD: "${WAVY_TRESORERIE_DB_PASSWORD:?required}"}

@@ -17,7 +17,7 @@ from release_images import release
 ROOT=Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location('document_fixtures',ROOT/'scripts/test-recette-documents.py')
 fixtures=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixtures)
-TOOL='postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f'
+TOOL='postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93'
 
 
 def run(args, **kwargs):

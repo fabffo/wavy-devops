@@ -44,7 +44,7 @@ for component in "${components[@]}"; do
   image="$(component_image preprod "$component" "$version")"
   printf '  %s:\n    image: %s@%s\n' "$(service_name "$component" preprod)" "${image%:*}" "$digest" >> "$tmp/pinned.yml"
 done
-postgres='postgres:16-alpine@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f'
+postgres="$DOCUMENT_TOOL_IMAGE"
 docker pull "$postgres" >/dev/null 2>&1 || die 'Image PostgreSQL épinglée inaccessible.'
 preprod_compose -f "$tmp/pinned.yml" config --quiet >/dev/null 2>&1 || die 'Compose final invalide.'
 confirm 'Créer la première installation PREPROD vide (volumes, migrations des images, bootstrap selon configuration) ?' || die 'Initialisation annulée.'

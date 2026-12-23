@@ -31,7 +31,7 @@ services:
       - wavy-recette
 
   socle-postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: socle-db-recette
     environment:
       POSTGRES_DB: ${WAVY_SOCLE_DB_NAME:-wavy_socle_db}
@@ -50,7 +50,7 @@ services:
       - wavy-recette
 
   tiers-postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: tiers-db-recette
     environment:
       POSTGRES_DB: ${WAVY_TIERS_DB_NAME:-wavy_tiers_db}
@@ -69,7 +69,7 @@ services:
       - wavy-recette
 
   contrats-postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: contrats-db-recette
     environment:
       POSTGRES_DB: ${WAVY_CONTRATS_DB_NAME:-wavy_contrats_db}
@@ -88,7 +88,7 @@ services:
       - wavy-recette
 
   factures-postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: factures-db-recette
     environment:
       POSTGRES_DB: ${WAVY_FACTURES_DB_NAME:-wavy_factures_db}
@@ -107,7 +107,7 @@ services:
       - wavy-recette
 
   tresorerie-postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: tresorerie-db-recette
     environment:
       POSTGRES_DB: ${WAVY_TRESORERIE_DB_NAME:-wavy_tresorerie_db}

@@ -40,7 +40,7 @@ class Validation(unittest.TestCase):
         self.env.write_text(fixture())
         self.env.chmod(0o600)
         (self.root/'versions').mkdir()
-        for f in ('versions/preprod.env', 'versions/preprod.digests', 'docker-compose.preprod.yml'):
+        for f in ('versions/postgres.image', 'versions/preprod.env', 'versions/preprod.digests', 'docker-compose.preprod.yml'):
             shutil.copyfile(ROOT/f, self.root/f)
         shutil.copyfile(ROOT/'docker-compose.preprod-pwa.yml', self.root/'docker-compose.preprod-pwa.yml')
         for directory in ('docker/recette-pwa','docker/preprod-pwa'):
