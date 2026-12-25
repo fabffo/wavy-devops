@@ -1,0 +1,15 @@
+{
+    auto_https disable_redirects
+    skip_install_trust
+}
+
+erp.wavyservices.fr {
+    bind 127.0.0.1
+    tls internal
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        X-Frame-Options SAMEORIGIN
+    }
+    reverse_proxy 127.0.0.1:14443
+}

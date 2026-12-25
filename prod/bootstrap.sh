@@ -1,7 +1,7 @@
 #!/bin/bash
 # Préparation unique sur VPS Debian 12 ou Ubuntu 24.04, après connexion par clé.
 set -euo pipefail
-test "$(hostname)" = wavy-prod
+test "$(hostname)" = wavy-erp-prod
 test "$EUID" = 0
 test "$PWD" = /opt/wavy-devops
 test ! -e /etc/wavy/machine-id

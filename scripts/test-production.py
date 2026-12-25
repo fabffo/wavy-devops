@@ -2,6 +2,8 @@
 
 import datetime as dt
 import hashlib
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -73,6 +75,41 @@ class Production(unittest.TestCase):
                 self.assertTrue(spec["networks"][item["networks"][0]]["internal"])
             if "-api-" in name:
                 self.assertEqual(item["environment"]["SPRING_FLYWAY_CLEAN_DISABLED"], "true")
+
+    def test_document_capture(self):
+        # Les dépôts créent un nouvel UUID ou remplacent le chemin par renommage.
+        with tempfile.TemporaryDirectory() as folder:
+            docs = Path(folder) / "volume"
+            stage = Path(folder) / "snapshot"
+            stage.mkdir()
+            for name in ("notes-frais", "contrats"):
+                (docs / name).mkdir(parents=True)
+            note = docs / "notes-frais/original"
+            contract = docs / "contrats/original"
+            for path in (note, contract):
+                path.write_bytes(b"original")
+            tmp = docs / "notes-frais/.depot-1.tmp"
+            tmp.write_bytes(b"remplacement")
+            volume = {"Mountpoint": str(docs), "Labels": {"com.docker.compose.project": prod.PROJECT}}
+
+            def output(*cmd):
+                if cmd[1] == "volume":
+                    return json.dumps([volume])
+                if cmd[1] == "start":
+                    self.assertTrue(note.samefile(stage / "documents/notes-frais/original"))
+                    tmp.replace(note)
+                    contract.unlink()
+                return "0"
+
+            with (
+                patch.object(backup, "output", output),
+                patch.object(backup, "healthy"),
+                patch.object(backup, "export", return_value=0),
+            ):
+                backup.capture(stage, False)
+            self.assertFalse((stage / "documents/notes-frais/.depot-1.tmp").exists())
+            for path in (note, contract):
+                self.assertEqual((stage / "documents" / path.relative_to(docs)).read_bytes(), b"original")
 
     def test_retention(self):
         now = dt.datetime(2027, 1, 17, 5, tzinfo=backup.UTC)

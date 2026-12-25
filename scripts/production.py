@@ -32,7 +32,7 @@ def output(*args, **kw):
 
 def host():
     check(Path(__file__).resolve().parents[1] == Path("/opt/wavy-devops"), "Chemin PROD requis")
-    check(os.geteuid() == 0 and socket.gethostname() == PROJECT, "Hôte PROD requis")
+    check(os.geteuid() == 0 and socket.gethostname() == "wavy-erp-prod", "Hôte PROD requis")
     check(
         (ETC / "machine-id").read_text().strip() == Path("/etc/machine-id").read_text().strip(),
         "Identité PROD",
