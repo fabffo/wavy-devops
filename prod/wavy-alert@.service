@@ -3,4 +3,5 @@ Description=Alerte Wavy
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/wavy-devops
+ExecStartPre=/usr/local/sbin/wavy-check-release
 ExecStart=/usr/bin/python3 -B scripts/prod_backup.py alert %i

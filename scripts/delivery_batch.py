@@ -54,6 +54,7 @@ def locked(root, environment):
     if environment == 'prod':
         import production as prod
         prod.host()
+        prod.authorize_install()
         os.environ.clear()
         os.environ.update(prod.CLEAN)
         (root/'deployments').mkdir(mode=0o700,exist_ok=True)

@@ -41,6 +41,30 @@ def host():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
+def read_operator():
+    # Identité fixée localement, jamais par les manifestes promus depuis GitHub.
+    operator = ETC / "operator"
+    check(
+        not operator.is_symlink() and operator.stat().st_uid == 0 and not operator.stat().st_mode & 0o077,
+        "Identité locale non protégée",
+    )
+    return operator.read_text().strip()
+
+
+def authorize_install():
+    name = read_operator()
+    check(os.isatty(0) and os.isatty(1), "Terminal personnel requis")
+    check(
+        name == "fabrice"
+        and os.environ.get("SUDO_USER") == name
+        or name == "initialisation"
+        and (ETC / "empty").is_file()
+        and not (STATE / "initialized").exists(),
+        "Livraison réservée à l’administrateur",
+    )
+    output("/usr/local/sbin/wavy-check-release")
+
+
 def secret(path):
     check(
         not path.is_symlink() and path.stat().st_uid == 0 and not path.stat().st_mode & 0o077,

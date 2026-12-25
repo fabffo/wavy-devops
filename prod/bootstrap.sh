@@ -32,6 +32,7 @@ p=Path('/etc/wavy/application.env')
 p.write_text(''.join(k+'='+ (secrets.token_hex(32) if k.endswith(('_PASSWORD','_SECRET')) else v)+'\n'
                      for k,v in (line.split('=',1) for line in p.read_text().splitlines())))
 PY
+install -o root -g root -m755 prod/check-release.py /usr/local/sbin/wavy-check-release
 install -m644 prod/wavy*{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 ufw default deny incoming

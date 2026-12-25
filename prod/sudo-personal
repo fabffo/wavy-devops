@@ -1,0 +1,2 @@
+Defaults:fabrice timestamp_timeout=0, use_pty, requiretty
+fabrice ALL=(ALL:ALL) PASSWD: ALL

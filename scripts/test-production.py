@@ -3,6 +3,9 @@
 import datetime as dt
 import hashlib
 import json
+import os
+import runpy
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +49,62 @@ class Production(unittest.TestCase):
     def test_config_change_requires_backup(self):
         before = {API: {"reference": IMAGES[API]}}
         self.assertTrue(prod.required([API], IMAGES, REVIEW, self.fail, before))
+
+    def test_local_approval(self):
+        verify = runpy.run_path(str(ROOT / "prod/check-release.py"))["verify"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "repo"
+            root.mkdir()
+            approval = Path(folder) / "approval"
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+            git("init", "-q")
+            engine = root / "wavy"
+            engine.write_text("test")
+            git("add", "wavy")
+            git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "test")
+            revision = git("rev-parse", "HEAD")
+            approval.write_text(revision)
+            args = (root, approval, os.getuid())
+            verify(*args)
+            engine.write_text("edit")
+            self.assertRaises(ValueError, verify, *args)
+            engine.write_text("test")
+            extra = root / ".env"
+            extra.write_text("unexpected")
+            self.assertRaises(ValueError, verify, *args)
+            extra.unlink()
+            approval.write_text("0" * 40)
+            self.assertRaises(ValueError, verify, *args)
+
+    def test_handover(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            operator = base / "operator"
+            operator.write_text("initialisation")
+            operator.chmod(0o600)
+            with (
+                patch.object(prod, "ETC", base),
+                patch.object(prod, "STATE", base),
+                patch.object(prod.os, "isatty", return_value=True) as tty,
+                patch.object(prod, "output") as guard,
+                patch.dict(os.environ, SUDO_USER="temp"),
+                patch.object(prod, "read_operator", side_effect=lambda: operator.read_text()),
+            ):
+                self.assertRaises(ValueError, prod.authorize_install)
+                (base / "empty").touch()
+                prod.authorize_install()
+                (base / "initialized").touch()
+                self.assertRaises(ValueError, prod.authorize_install)
+                operator.write_text("fabrice")
+                self.assertRaises(ValueError, prod.authorize_install)
+                os.environ["SUDO_USER"] = "fabrice"
+                prod.authorize_install()
+                self.assertEqual(guard.call_count, 2)
+                tty.return_value = False
+                self.assertRaises(ValueError, prod.authorize_install)
 
     def test_foreign_machine(self):
         with patch.object(prod.socket, "gethostname", return_value="recette"):
