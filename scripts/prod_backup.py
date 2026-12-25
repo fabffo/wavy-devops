@@ -34,9 +34,24 @@ UTC = dt.UTC
 LAST = STATE / "backup.json"
 
 
+def external(env):
+    repo = env["RESTIC_REPOSITORY"]
+    if repo.startswith("s3:https://"):
+        return True
+    check(
+        repo == str(STATE / "restic-local") and env.get("WAVY_LOCAL_TEST") == "true",
+        "Destination S3 privée requise",
+    )
+    return False
+
+
+def recent_external():
+    return external(secret(ETC / "restic.env")) and recent()
+
+
 def restic(*args):
     env = secret(ETC / "restic.env")
-    check(env["RESTIC_REPOSITORY"].startswith("s3:https://"), "Destination S3 privée requise")
+    external(env)
     return sp.check_output(["restic", *args], env={**CLEAN, **env}, text=True)
 
 
@@ -158,7 +173,9 @@ def capture(stage, pause):
 def create(tag):
     host()
     check(tag in ("daily", "migration"), "Type de lot")
+    remote = external(secret(ETC / "restic.env"))
     if tag == "migration":
+        check(remote, "Une migration exige une sauvegarde externe")
         check(
             not any("migration" in r.get("tags", []) for r in snapshots()),
             "Point avant migration encore protégé",
@@ -213,7 +230,11 @@ def create(tag):
         )
         restic("check")
         metrics.update(
-            id=snap["id"], verified=time.time(), duration_s=round(time.monotonic() - start, 2), tag=tag
+            external=remote,
+            id=snap["id"],
+            verified=time.time(),
+            duration_s=round(time.monotonic() - start, 2),
+            tag=tag,
         )
         print(json.dumps(metrics), flush=True)
         atomic_json(LAST, metrics)
@@ -253,7 +274,7 @@ def rotate():
 
 
 def restore_test():
-    check(recent(), "Dernier point externe indisponible")
+    check(recent(), "Dernier point indisponible")
     with tempfile.TemporaryDirectory(dir=STATE) as folder:
         start = time.monotonic()
         restic("restore", json.loads(LAST.read_text())["id"], "--target", folder, "--verify")
@@ -363,6 +384,9 @@ def alert(job):
     if marker.exists() and time.time() - marker.stat().st_mtime < 21600:
         return
     url = secret(ETC / "alert.env")["WEBHOOK_URL"]
+    if not url:
+        print("Alerte locale Wavy PROD", job, file=sys.stderr)
+        return
     check(url.startswith("https://"), "HTTPS requis")
     data = json.dumps(
         {"text": "Wavy PROD : échec " + job + " — consulter journalctl -u wavy@" + job}

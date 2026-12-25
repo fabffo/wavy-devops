@@ -97,7 +97,13 @@ def application(values):
         len(set(passwords)) == len(passwords) and min(map(len, passwords)) >= 32, "Secrets distincts requis"
     )
     check(values["WAVY_NOTES_WRITES_ENABLED"] in ("true", "false"), "Droits Notes")
-    check(values["WAVY_AI_PROVIDER"] == "anthropic" and values["WAVY_AI_API_KEY"], "IA")
+    check(
+        (values["WAVY_AI_PROVIDER"] == "anthropic" and values["WAVY_AI_API_KEY"])
+        or (
+            not values["WAVY_AI_PROVIDER"] and not values["WAVY_AI_API_KEY"] and not values["WAVY_AI_MODEL"]
+        ),
+        "Configuration IA incomplète",
+    )
     check(all(k.startswith("WAVY_") or k == "COMPOSE_PROJECT_NAME" for k in values), "Variables étrangères")
     return values
 

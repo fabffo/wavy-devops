@@ -121,6 +121,21 @@ class Production(unittest.TestCase):
         ]:
             self.assertRaises(ValueError, prod.application, dict(values, **{key: val}))
 
+    def test_local_backup_is_explicit_and_never_qualifies_for_migration(self):
+        env = {"RESTIC_REPOSITORY": str(backup.STATE / "restic-local")}
+        self.assertRaises(ValueError, backup.external, env)
+        env["WAVY_LOCAL_TEST"] = "true"
+        with patch.object(backup, "secret", return_value=env), patch.object(backup, "host"):
+            self.assertFalse(backup.recent_external())
+            self.assertRaises(ValueError, backup.create, "migration")
+        self.assertTrue(backup.external({"RESTIC_REPOSITORY": "s3:https://example.invalid/test"}))
+
+    def test_ai_disabled(self):
+        params = dict(parameters(), WAVY_AI_PROVIDER="", WAVY_AI_MODEL="", WAVY_AI_API_KEY="")
+        prod.application(params)
+        params["WAVY_AI_PROVIDER"] = "anthropic"
+        self.assertRaises(ValueError, prod.application, params)
+
     def test_isolation(self):
         spec = prod.model(ROOT, parameters())
         self.assertEqual(len(spec["services"]), 18)

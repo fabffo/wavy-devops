@@ -35,3 +35,15 @@ Dans un shell de secours protégé avec les variables Restic du coffre, utiliser
 - Pour une base indépendante, restaurer le dump sur une base vide appartenant au rôle correspondant avec `pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U ROLE -d BASE fichier.dump` dans le réseau isolé. Si une relation traverse les bases, restaurer les cinq et les documents du même lot.
 - Pour sinistre complet, reconstruire le serveur isolé, récupérer la révision git et les manifestes indiqués dans active.json, reconstituer application.env à partir de values en mode 0600. Restaurer les secrets de secours hors serveur. Préparer les volumes et les rôles avec le modèle de cette révision, sans API. Restaurer les bases vides et les deux dossiers avec leurs UID et permissions, vérifier Flyway et les empreintes, puis démarrer les services de la même révision. Contrôler droits, compteurs, totaux et rapprochements avant tout changement de trafic.
 - En cas d’échec, fermer les entrées, conserver volumes, journaux et instantané. Vérifier les éventuelles écritures postérieures. Si les schémas sont compatibles, reprendre la révision précédente. Sinon reconstruire séparément depuis le point protégé et comparer avant bascule. Ne jamais appliquer automatiquement une restauration sur des données vivantes.
+
+## Installation technique fermée avant reprise
+
+Sans clé Anthropic dédiée, laisser WAVY_AI_PROVIDER, WAVY_AI_MODEL et WAVY_AI_API_KEY vides ensemble. Sans destinataire contrôlé par Fabrice, WEBHOOK_URL vide limite les alertes au journal. Aucun fournisseur de test ou secret partagé. Pour tester la sauvegarde avant disponibilité de S3, utiliser exclusivement en environnement vide et fermé un fichier restic.env root 0600 contenant ces trois lignes.
+
+```
+RESTIC_REPOSITORY=/var/lib/wavy/restic-local
+RESTIC_PASSWORD_FILE=/etc/wavy/repository.key
+WAVY_LOCAL_TEST=true
+```
+
+Initialiser avec Restic v2 comme ci-dessus. Ce dépôt local chiffré ne protège pas de la perte du VPS. Aucune bascule automatique vers le disque local en cas de panne S3. Une sauvegarde locale ne valide ni une migration ni la dispense de sauvegarde d’une API. Avant reprise, remplacer cette configuration par les paramètres S3 privés et une clé neuve contrôlée par Fabrice. Tester le nouveau dépôt, la restauration indépendante et les alertes avant d’ouvrir les accès. Vérifier external=true dans backup.json.

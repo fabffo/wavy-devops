@@ -181,7 +181,7 @@ def run(root, environment):
             atomic_json(record_path, state)
             if environment == 'prod':
                 reviewed = json.loads((root/'versions/prod.stateless.json').read_text())
-                if not initial and prod.required(changed, state['images'], reviewed, backup.recent, state['before']):
+                if not initial and prod.required(changed, state['images'], reviewed, backup.recent_external, state['before']):
                     state['backup'] = backup.create('migration')
                     state['backupVerified'] = True
                 stage = 'apply'
